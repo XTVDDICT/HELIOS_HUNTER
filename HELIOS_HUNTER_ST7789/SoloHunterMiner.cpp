@@ -245,6 +245,14 @@ void recordPoolReconnect() {
   unlockState();
 }
 
+void setActivePool(const PoolEndpoint& endpoint, bool backup) {
+  lockState();
+  activeStats.poolHost = endpoint.host;
+  activeStats.poolPort = endpoint.port;
+  activeStats.usingBackupPool = backup;
+  unlockState();
+}
+
 void setPendingShares(uint32_t pendingShares) {
   lockState();
   activeStats.pendingShares = pendingShares;
@@ -1461,6 +1469,11 @@ void miningTask(void*) {
   uint32_t profileLoopAtUs = micros();
   uint32_t profilePublishedAtUs = profileLoopAtUs;
   SoloHunterMiningConfig config;
+  SoloHunterMiningConfig primaryConfig;
+  SoloHunterMiningConfig backupConfig;
+  bool usingBackup = false;
+  bool poolAttemptActive = false;
+  uint8_t poolFailures = 0;
   PoolEndpoint endpoint;
 
   for (;;) {
@@ -1484,7 +1497,17 @@ void miningTask(void*) {
     }
     uint32_t latestRevision = currentConfigRevision();
     if (latestRevision != appliedRevision) {
-      config = copyConfig(latestRevision);
+      primaryConfig = copyConfig(latestRevision);
+      backupConfig = primaryConfig;
+      backupConfig.poolHost = primaryConfig.backupPoolHost;
+      backupConfig.poolPort = primaryConfig.backupPoolPort;
+      if (!primaryConfig.backupUsername.isEmpty()) backupConfig.username = primaryConfig.backupUsername;
+      if (!primaryConfig.backupWorker.isEmpty()) backupConfig.worker = primaryConfig.backupWorker;
+      if (!primaryConfig.backupPassword.isEmpty()) backupConfig.password = primaryConfig.backupPassword;
+      config = primaryConfig;
+      usingBackup = false;
+      poolAttemptActive = false;
+      poolFailures = 0;
       endpoint = parseEndpoint(config);
       stopClient(client, tcpClient, tlsClient, session);
       memset(session.bestHash, 0xFF, sizeof(session.bestHash));
@@ -1501,6 +1524,7 @@ void miningTask(void*) {
       hardwareBatchesBeforeDelay = 0;
       hashrateStartedAt = millis();
       resetRunStats(hardwareShaAvailable);
+      setActivePool(endpoint, false);
     }
 
     if (!config.enabled) {
@@ -1516,6 +1540,8 @@ void miningTask(void*) {
     }
 
     if (WiFi.status() != WL_CONNECTED) {
+      poolAttemptActive = false;
+      poolFailures = 0;
       stopClient(client, tcpClient, tlsClient, session);
       setStatus("WAITING WIFI");
       vTaskDelay(pdMS_TO_TICKS(1000));
@@ -1525,10 +1551,25 @@ void miningTask(void*) {
     uint32_t now = millis();
     if (client == nullptr || !client->connected()) {
       stopClient(client, tcpClient, tlsClient, session);
+      // Count each failed TCP/Stratum session once. Wi-Fi outages are excluded.
+      if (poolAttemptActive) {
+        poolAttemptActive = false;
+        if (poolFailures < 3) ++poolFailures;
+        if (poolFailures >= 3 && primaryConfig.failoverEnabled &&
+            !backupConfig.poolHost.isEmpty()) {
+          usingBackup = !usingBackup;
+          config = usingBackup ? backupConfig : primaryConfig;
+          endpoint = parseEndpoint(config);
+          poolFailures = 0;
+          reconnectAt = 0;
+          setActivePool(endpoint, usingBackup);
+        }
+      }
       if ((int32_t)(now - reconnectAt) < 0) {
         vTaskDelay(pdMS_TO_TICKS(100));
         continue;
       }
+      poolAttemptActive = true;
       if (!connectPool(client, tcpClient, tlsClient, endpoint, session)) {
         reconnectAt = millis() + CONNECT_RETRY_MS;
         vTaskDelay(pdMS_TO_TICKS(250));
@@ -1577,6 +1618,8 @@ void miningTask(void*) {
       continue;
     }
 
+    // A minute of usable work breaks a run of failed/short-lived sessions.
+    if (poolFailures && uint32_t(now - session.connectedAt) >= 60000U) poolFailures = 0;
     uint32_t auxiliaryHashes = drainAuxiliaryHashes();
     profile.helperHashes += auxiliaryHashes;
     hashesInWindow += auxiliaryHashes;
@@ -1785,6 +1828,11 @@ void soloHunterMinerConfigure(const SoloHunterMiningConfig& config) {
   if (stateMutex == nullptr) stateMutex = xSemaphoreCreateMutex();
   SoloHunterMiningConfig normalized = config;
   normalized.poolHost.trim();
+  normalized.backupPoolHost.trim();
+  normalized.backupUsername.trim();
+  normalized.backupWorker.trim();
+  normalized.backupPassword.trim();
+  if (normalized.backupPoolPort == 0) normalized.backupPoolPort = 3333;
   normalized.username.trim();
   normalized.worker.trim();
   normalized.password.trim();
@@ -1797,7 +1845,13 @@ void soloHunterMinerConfigure(const SoloHunterMiningConfig& config) {
                  activeConfig.poolPort != normalized.poolPort ||
                  activeConfig.username != normalized.username ||
                  activeConfig.worker != normalized.worker ||
-                 activeConfig.password != normalized.password;
+                 activeConfig.password != normalized.password ||
+                 activeConfig.failoverEnabled != normalized.failoverEnabled ||
+                 activeConfig.backupPoolHost != normalized.backupPoolHost ||
+                 activeConfig.backupPoolPort != normalized.backupPoolPort ||
+                 activeConfig.backupUsername != normalized.backupUsername ||
+                 activeConfig.backupWorker != normalized.backupWorker ||
+                 activeConfig.backupPassword != normalized.backupPassword;
   if (changed) {
     activeConfig = normalized;
     configRevision++;

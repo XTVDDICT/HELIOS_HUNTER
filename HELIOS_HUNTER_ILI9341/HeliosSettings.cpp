@@ -56,9 +56,24 @@ void HeliosSettings::begin() {
   if (data_.miningPoolPort == 0) data_.miningPoolPort = legacyProfile.poolPort;
   data_.worker = prefs.getString("worker", "helios-hunter");
   data_.stratumPassword = prefs.getString("pass", "x");
+  data_.failoverEnabled = prefs.getBool("failover", false);
+  data_.backupPoolHost = prefs.getString("bkhost", "");
+  data_.backupPoolPort = prefs.getUShort("bkport", 3333);
+  if (data_.backupPoolPort == 0) data_.backupPoolPort = 3333;
+  data_.backupUsername = prefs.getString("bkuser", "");
+  data_.backupWorker = prefs.getString("bkworker", "");
+  data_.backupPassword = prefs.getString("bkpass", "");
+  data_.autoCycleEnabled = prefs.getBool("autocycle", false);
+  data_.autoCycleSeconds = prefs.getUShort("cyclesecs", 15);
+  if (data_.autoCycleSeconds < 5 || data_.autoCycleSeconds > 300) data_.autoCycleSeconds = 15;
   data_.miningEnabled = prefs.getBool("enabled", false);
   data_.flipped = prefs.getBool("flipped", false);
   data_.rearLedEnabled = prefs.getBool("rearled", true);
+  data_.blockAudioEnabled = prefs.getBool("blockaudio", false);
+  data_.blockAudioVolume = prefs.getUChar("audiovol", 100);
+  if (data_.blockAudioVolume < 25 || data_.blockAudioVolume > 100) {
+    data_.blockAudioVolume = 100;
+  }
   data_.brightness = prefs.getUChar("bright", 220);
   data_.fiatCurrency = prefs.getUChar("currency", 0);
   data_.displayOptions.load(prefs);
@@ -182,5 +197,44 @@ void HeliosSettings::setScreenSleepSeconds(uint16_t seconds) {
   Preferences prefs;
   prefs.begin(NAMESPACE_NAME, false);
   prefs.putUShort("sleeptime", data_.screenSleepSeconds);
+  prefs.end();
+}
+
+void HeliosSettings::setBlockAudio(bool enabled, uint8_t volume) {
+  data_.blockAudioEnabled = enabled;
+  data_.blockAudioVolume = constrain(volume, 25, 100);
+  Preferences prefs;
+  prefs.begin(NAMESPACE_NAME, false);
+  prefs.putBool("blockaudio", data_.blockAudioEnabled);
+  prefs.putUChar("audiovol", data_.blockAudioVolume);
+  prefs.end();
+}
+
+void HeliosSettings::setFailover(bool enabled, String host, uint16_t port,
+                                 String username, String worker, String password) {
+  data_.failoverEnabled = enabled;
+  data_.backupPoolHost = cleaned(host, 96);
+  data_.backupPoolPort = port;
+  data_.backupUsername = cleaned(username, 128);
+  data_.backupWorker = cleaned(worker, 32);
+  data_.backupPassword = cleaned(password, 64);
+  Preferences prefs;
+  prefs.begin(NAMESPACE_NAME, false);
+  prefs.putString("bkhost", data_.backupPoolHost);
+  prefs.putUShort("bkport", data_.backupPoolPort);
+  prefs.putString("bkuser", data_.backupUsername);
+  prefs.putString("bkworker", data_.backupWorker);
+  prefs.putString("bkpass", data_.backupPassword);
+  prefs.putBool("failover", enabled);
+  prefs.end();
+}
+
+void HeliosSettings::setAutoCycle(bool enabled, uint16_t seconds) {
+  data_.autoCycleEnabled = enabled;
+  data_.autoCycleSeconds = constrain(seconds, 5, 300);
+  Preferences prefs;
+  prefs.begin(NAMESPACE_NAME, false);
+  prefs.putUShort("cyclesecs", data_.autoCycleSeconds);
+  prefs.putBool("autocycle", enabled);
   prefs.end();
 }

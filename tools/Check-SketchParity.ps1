@@ -7,6 +7,9 @@ $ili = Join-Path $Root 'HELIOS_HUNTER_ILI9341'
 $st = Join-Path $Root 'HELIOS_HUNTER_ST7789'
 $commonFiles = @(
   'HeliosAssets.h',
+  'HeliosAudio.h',
+  'HeliosAudio.cpp',
+  'HeliosAudioClip.h',
   'HeliosBalances.cpp',
   'HeliosBalances.h',
   'HeliosCoins.cpp',

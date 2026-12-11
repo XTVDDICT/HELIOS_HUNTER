@@ -15,6 +15,7 @@ class HeliosDisplay {
   void loop();
   void showHome();
   void requestRedraw();
+  bool showTestAlert(uint8_t volume);
   uint8_t page() const;
 
  private:
@@ -45,6 +46,9 @@ class HeliosDisplay {
   HeliosBalances* balances_ = nullptr;
   uint8_t page_ = 0;
   uint32_t lastDrawAt_ = 0;
+  uint32_t lastCycleAt_ = 0;
+  bool appliedAutoCycle_ = false;
+  uint16_t appliedCycleSeconds_ = 15;
   uint8_t appliedBrightness_ = 0;
   uint16_t appliedSleepSeconds_ = 0;
   bool appliedFlipped_ = false;
@@ -56,6 +60,7 @@ class HeliosDisplay {
   bool redrawRequested_ = false;
   bool touching_ = false;
   bool blockPopupActive_ = false;
+  bool testPopupActive_ = false;
   HeliosCoin blockPopupCoin_ = HeliosCoin::CHTA;
   double blockPopupAmount_ = 0.0;
   uint32_t blockPopupSequence_ = 0;

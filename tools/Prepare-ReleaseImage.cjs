@@ -85,8 +85,8 @@ function prepare(original, requireBuild = true) {
   assert(isBlank(original, images[1].end, apps[0].offset + apps[0].size),
     'Application has extra/signature data');
   if (requireBuild) {
-    assert(original.includes(Buffer.from('V1.0.12_DEVICE_WIFI_20261119')),
-      'Not the R23 GRLC balance/mining build');
+    assert(original.includes(Buffer.from('V1.0.13_BLOCK_AUDIO_20261127')),
+      'Not the v1.0.13 block-audio build');
   }
   const output = Buffer.from(original);
   const allowed = new Uint8Array(output.length);
@@ -184,7 +184,7 @@ function tests() {
   const signed = Buffer.from(input);
   signed[0x10000 + app.length + 32] = 0xe7;
   assert.throws(() => prepare(signed, false), /extra\/signature/);
-  assert.throws(() => prepare(input), /Not the R23/);
+  assert.throws(() => prepare(input), /Not the v1\.0\.13/);
   console.log('PASS: path removal, unchanged code, image checksums/hashes, idempotence, populated-NVS and signature rejection.');
 }
 

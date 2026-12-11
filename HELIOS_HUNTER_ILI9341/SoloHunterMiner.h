@@ -9,6 +9,12 @@ struct SoloHunterMiningConfig {
   String username;
   String worker;
   String password = "x";
+  bool failoverEnabled = false;
+  String backupPoolHost;
+  uint16_t backupPoolPort = 3333;
+  String backupUsername;
+  String backupWorker;
+  String backupPassword;
 };
 
 struct SoloHunterMiningStats {
@@ -38,6 +44,9 @@ struct SoloHunterMiningStats {
   double poolDifficulty = 0.0;
   bool hardwareSha = false;
   String status = "OFF";
+  String poolHost;
+  uint16_t poolPort = 0;
+  bool usingBackupPool = false;
 };
 
 void soloHunterMinerBegin(const SoloHunterMiningConfig& config);

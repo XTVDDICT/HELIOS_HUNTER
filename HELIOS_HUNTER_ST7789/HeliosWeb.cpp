@@ -1,3 +1,4 @@
+#include "HeliosAudio.h"
 #include "HeliosWeb.h"
 
 #include <ArduinoJson.h>
@@ -18,7 +19,30 @@
 
 namespace {
 
-constexpr char FIRMWARE_BUILD[] = "V1.0.12_DEVICE_WIFI_20261119";
+constexpr char FIRMWARE_BUILD[] = "V1.0.13_BLOCK_AUDIO_20261127";
+
+bool readSettingNumber(const String& text, uint16_t minimum, uint16_t maximum,
+                       uint16_t& value) {
+  if (text.isEmpty() || text.length() > 5) return false;
+  for (size_t index = 0; index < text.length(); ++index) {
+    if (text[index] < '0' || text[index] > '9') return false;
+  }
+  const long parsed = text.toInt();
+  if (parsed < minimum || parsed > maximum) return false;
+  value = static_cast<uint16_t>(parsed);
+  return true;
+}
+
+bool readAudioVolume(const String& text, uint8_t& volume) {
+  if (text.isEmpty() || text.length() > 3) return false;
+  for (size_t index = 0; index < text.length(); ++index) {
+    if (text[index] < '0' || text[index] > '9') return false;
+  }
+  const int value = text.toInt();
+  if (value < 25 || value > 100) return false;
+  volume = static_cast<uint8_t>(value);
+  return true;
+}
 
 class BufferedNetworkWriter : public Print {
  public:
@@ -224,10 +248,12 @@ void addSavedCrash(JsonDocument& document) {
 }  // namespace
 
 void HeliosWeb::begin(HeliosSettings* settings, HeliosBalances* balances,
-                      HeliosSettingsCallback settingsCallback) {
+                      HeliosSettingsCallback settingsCallback,
+                      HeliosAudioTestCallback audioTestCallback) {
   settings_ = settings;
   balances_ = balances;
   settingsCallback_ = settingsCallback;
+  audioTestCallback_ = audioTestCallback;
   server_.on("/", HTTP_GET, [this]() {
     NetworkClient& client = server_.client();
     writeResponseHeader(client, 200, F("text/html; charset=utf-8"),
@@ -385,6 +411,19 @@ void HeliosWeb::begin(HeliosSettings* settings, HeliosBalances* balances,
   server_.on("/api/mining-settings", HTTP_POST, [this]() { handleMiningSettings(); });
   server_.on("/api/device", HTTP_POST, [this]() { handleDevice(); });
   server_.on("/api/wifi", HTTP_POST, [this]() { handleWifi(); });
+  server_.on("/api/audio", HTTP_POST, [this]() { handleAudio(); });
+  server_.on("/api/audio-test", HTTP_POST, [this]() {
+    uint8_t volume;
+    if (!readAudioVolume(server_.arg("volume"), volume)) {
+      sendError(400, "Audio volume must be a whole percentage from 25 to 100");
+      return;
+    }
+    if (!audioTestCallback_ || !audioTestCallback_(volume)) {
+      sendError(409, "Dismiss the current device alert or wait for playback. Audio also needs sufficient free memory.");
+      return;
+    }
+    sendOk();
+  });
   server_.onNotFound([this]() { sendError(404, "Not found"); });
   server_.begin();
 }
@@ -396,6 +435,18 @@ void HeliosWeb::loop() {
   // entering it when memory is scarce, rather than relying on a JSON check.
   if (ESP.getFreeHeap() < 16384U || ESP.getMaxAllocHeap() < 4096U) return;
   server_.handleClient();
+}
+
+void HeliosWeb::handleAudio() {
+  uint8_t volume;
+  const String enabled = server_.arg("enabled");
+  if ((enabled != "0" && enabled != "1") ||
+      !readAudioVolume(server_.arg("volume"), volume)) {
+    sendError(400, "Use enabled=0/1 and a whole volume percentage from 25 to 100");
+    return;
+  }
+  settings_->setBlockAudio(enabled == "1", volume);
+  sendOk();
 }
 
 void HeliosWeb::handleWifi() {
@@ -454,6 +505,10 @@ void HeliosWeb::handleStatus() {
   HeliosMiningStats stats = heliosMinerGetStats(true);
   const HeliosBalanceFetchState fetch = balances_->fetchState(true);
   JsonDocument document;
+  document["blockAudioEnabled"] = cfg.blockAudioEnabled;
+  document["blockAudioVolume"] = cfg.blockAudioVolume;
+  document["blockAudioPlaying"] = heliosAudioPlaying();
+  document["blockAudioError"] = heliosAudioError();
   document["wifi"] = WiFi.status() == WL_CONNECTED;
   document["wifiSsid"] = WiFi.SSID();
   document["wifiChangeBusy"] = wifiBusy_;
@@ -467,7 +522,18 @@ void HeliosWeb::handleStatus() {
   document["miningEnabled"] = cfg.miningEnabled;
   document["poolHost"] = cfg.miningPoolHost;
   document["poolPort"] = cfg.miningPoolPort;
-  document["pool"] = cfg.miningPoolHost + ":" + cfg.miningPoolPort;
+  document["pool"] = stats.poolHost.isEmpty()
+      ? cfg.miningPoolHost + ":" + cfg.miningPoolPort
+      : stats.poolHost + ":" + stats.poolPort;
+  document["usingBackupPool"] = stats.usingBackupPool;
+  document["failoverEnabled"] = cfg.failoverEnabled;
+  document["backupPoolHost"] = cfg.backupPoolHost;
+  document["backupPoolPort"] = cfg.backupPoolPort;
+  document["backupUsername"] = cfg.backupUsername;
+  document["backupWorker"] = cfg.backupWorker;
+  document["backupPassword"] = cfg.backupPassword;
+  document["autoCycleEnabled"] = cfg.autoCycleEnabled;
+  document["autoCycleSeconds"] = cfg.autoCycleSeconds;
   document["username"] = cfg.miningUsername;
   document["hashrateKh"] = stats.hashrateKh;
   document["averageHashrateKh"] = stats.averageHashrateKh;
@@ -483,7 +549,7 @@ void HeliosWeb::handleStatus() {
   static HunterNightClock statusClock;
   document["nightActive"] = statusClock.active(cfg.displayOptions);
   document["nightClockValid"] = statusClock.valid;
-  document["firmwareVersion"] = "1.0.12";
+  document["firmwareVersion"] = "1.0.13";
   document["primaryHashrateKh"] = stats.primaryHashrateKh;
   document["auxiliaryHashrateKh"] = stats.auxiliaryHashrateKh;
   document["accepted"] = stats.acceptedShares;
@@ -600,8 +666,34 @@ void HeliosWeb::handleMiningSettings() {
   if (portValue < 1 || portValue > 65535) { sendError(400, "Pool port must be from 1 to 65535"); return; }
   if (!username.isEmpty() && !validCredential(username)) { sendError(400, "Pool username contains invalid characters or is too long"); return; }
   if (enabled && username.isEmpty()) { sendError(400, "Enter a wallet or pool username before enabling mining"); return; }
+  const bool updateFailover = server_.hasArg("failoverEnabled");
+  const String failover = server_.arg("failoverEnabled");
+  String backupHost = server_.arg("backupHost");
+  backupHost.trim();
+  uint16_t backupPort = 3333;
+  const String backupUsername = server_.arg("backupUsername");
+  const String backupWorker = server_.arg("backupWorker");
+  const String backupPassword = server_.arg("backupPassword");
+  if (updateFailover) {
+    if ((failover != "0" && failover != "1") ||
+        !readSettingNumber(server_.arg("backupPort"), 1, 65535, backupPort) ||
+        backupHost.length() > 96 || (failover == "1" && backupHost.isEmpty()) ||
+        backupHost.indexOf(' ') >= 0 || backupHost.indexOf('\r') >= 0 ||
+        backupHost.indexOf('\n') >= 0 || backupHost.indexOf('\t') >= 0 ||
+        (!backupUsername.isEmpty() && !validCredential(backupUsername)) ||
+        backupWorker.length() > 32 || backupPassword.length() > 64 ||
+        (!backupWorker.isEmpty() && !validCredential(backupWorker)) ||
+        (!backupPassword.isEmpty() && !validCredential(backupPassword))) {
+      sendError(400, "Enter a backup host, valid port and valid backup credentials");
+      return;
+    }
+  }
   settings_->setMining(host, static_cast<uint16_t>(portValue), username,
                        server_.arg("worker"), server_.arg("password"), enabled);
+  if (updateFailover) {
+    settings_->setFailover(failover == "1", backupHost, backupPort, backupUsername,
+                            backupWorker, backupPassword);
+  }
   if (server_.hasArg("autoClear")) {
     HunterDisplayOptions options = settings_->data().displayOptions;
     options.autoClear = server_.arg("autoClear") == "1";
@@ -612,6 +704,14 @@ void HeliosWeb::handleMiningSettings() {
 }
 
 void HeliosWeb::handleDevice() {
+  const bool updateCycle = server_.hasArg("autoCycleEnabled");
+  const String cycleEnabled = server_.arg("autoCycleEnabled");
+  uint16_t cycleSeconds = 15;
+  if (updateCycle && ((cycleEnabled != "0" && cycleEnabled != "1") ||
+      !readSettingNumber(server_.arg("autoCycleSeconds"), 5, 300, cycleSeconds))) {
+    sendError(400, "Choose an auto-cycle interval from 5 to 300 whole seconds");
+    return;
+  }
   if (server_.hasArg("nightEnabled")) {
     HunterDisplayOptions options = settings_->data().displayOptions;
     if (!hunterReadNightOptions(server_.arg("nightStart"), server_.arg("nightEnd"),
@@ -622,6 +722,7 @@ void HeliosWeb::handleDevice() {
     options.nightEnabled = server_.arg("nightEnabled") == "1";
     settings_->setDisplayOptions(options);
   }
+  if (updateCycle) settings_->setAutoCycle(cycleEnabled == "1", cycleSeconds);
   if (server_.hasArg("brightness")) settings_->setBrightness(static_cast<uint8_t>(constrain(server_.arg("brightness").toInt(), 20, 255)));
   if (server_.hasArg("rearLed")) settings_->setRearLedEnabled(server_.arg("rearLed") == "1");
   if (server_.hasArg("screenSleep")) settings_->setScreenSleepSeconds(static_cast<uint16_t>(constrain(server_.arg("screenSleep").toInt(), 0, 1800)));

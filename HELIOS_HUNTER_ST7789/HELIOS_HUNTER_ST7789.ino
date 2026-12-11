@@ -52,7 +52,7 @@ WifiCredentialState wifiCredentialState = WifiCredentialState::Unavailable;
 constexpr uint32_t WIFI_RETRY_INTERVAL_MS = 10000U;
 constexpr uint8_t WIFI_RECONNECTS_BEFORE_RESTART = 6;
 constexpr uint8_t WIFI_FAILURES_BEFORE_SETUP = 10;
-constexpr char BUILD_ID[] = "V1.0.12_DEVICE_WIFI_20261119";
+constexpr char BUILD_ID[] = "V1.0.13_BLOCK_AUDIO_20261127";
 
 HeliosMiningConfig miningConfig() {
   const HeliosSettingsData& saved = settings.data();
@@ -64,6 +64,12 @@ HeliosMiningConfig miningConfig() {
   config.username = saved.miningUsername;
   config.worker = saved.worker;
   config.password = saved.stratumPassword;
+  config.failoverEnabled = saved.failoverEnabled;
+  config.backupPoolHost = saved.backupPoolHost;
+  config.backupPoolPort = saved.backupPoolPort;
+  config.backupUsername = saved.backupUsername;
+  config.backupWorker = saved.backupWorker;
+  config.backupPassword = saved.backupPassword;
   return config;
 }
 
@@ -158,12 +164,16 @@ void connectWifi() {
   lastWifiRetryAt = millis();
 }
 
+bool testBlockAudio(uint8_t volume) {
+  return screen.showTestAlert(volume);
+}
+
 void startNetworkServices() {
   if (networkServicesStarted || WiFi.status() != WL_CONNECTED ||
       wifiManager.getConfigPortalActive()) {
     return;
   }
-  web.begin(&settings, &balances, applySettings);
+  web.begin(&settings, &balances, applySettings, testBlockAudio);
   networkServicesStarted = true;
   balances.requestRefresh();
   screen.requestRedraw();

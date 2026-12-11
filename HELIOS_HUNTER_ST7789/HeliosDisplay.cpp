@@ -1,3 +1,4 @@
+#include "HeliosAudio.h"
 #include "HeliosDisplay.h"
 #include "HeliosPanel.h"
 #include "HeliosNetworkMemory.h"
@@ -182,6 +183,11 @@ void HeliosDisplay::begin(HeliosSettings* settings, HeliosBalances* balances) {
 
 void HeliosDisplay::loop() {
   const HeliosSettingsData& cfg = settings_->data();
+  if (appliedAutoCycle_ != cfg.autoCycleEnabled || appliedCycleSeconds_ != cfg.autoCycleSeconds) {
+    appliedAutoCycle_ = cfg.autoCycleEnabled;
+    appliedCycleSeconds_ = cfg.autoCycleSeconds;
+    lastCycleAt_ = millis();
+  }
   if (!pageVisible(page_)) {
     page_ = 0;
     touching_ = false;
@@ -216,6 +222,7 @@ void HeliosDisplay::loop() {
   if (powerChanged || wasNight != displayPolicy_.night) updateRearLed();
   if (wasSleeping && !screenSleeping_) redrawRequested_ = true;
   if (screenSleeping_) {
+    lastCycleAt_ = now;
     if (now - lastSleepingTouchPollAt_ >= 50) {
       lastSleepingTouchPollAt_ = now;
       handleTouch();
@@ -224,8 +231,18 @@ void HeliosDisplay::loop() {
   }
   handleTouch();
   if (blockPopupActive_) {
+    lastCycleAt_ = now;
     if (redrawRequested_) { redrawRequested_ = false; draw(true); drawBlockPopup(); }
     return;
+  }
+  if (cfg.autoCycleEnabled && !touching_ && !suppressTouchUntilRelease_ &&
+      uint32_t(now - lastCycleAt_) >= uint32_t(cfg.autoCycleSeconds) * 1000U) {
+    lastCycleAt_ = now;
+    const uint8_t next = nextVisiblePage(true);
+    if (next != page_) {
+      page_ = next;
+      redrawRequested_ = true;
+    }
   }
   if (redrawRequested_) {
     redrawRequested_ = false;
@@ -237,6 +254,7 @@ void HeliosDisplay::loop() {
 
 void HeliosDisplay::showHome() {
   page_ = 0;
+  lastCycleAt_ = millis();
   if (screenSleeping_) {
     wakeScreen();
   } else {
@@ -276,14 +294,16 @@ void HeliosDisplay::drawHome(const HeliosMiningStats& stats) {
   display.setTextColor(HELIOS_AMBER, PANEL);
   display.drawString("TOTAL BAL", 308, 123, 1);
   display.drawFastVLine(216, 122, 36, PANEL_LIGHT);
-  String portSuffix = ":" + String(cfg.miningPoolPort);
-  String poolEndpoint = cfg.miningPoolHost + portSuffix;
+  const String& activeHost = stats.poolHost.isEmpty() ? cfg.miningPoolHost : stats.poolHost;
+  const uint16_t activePort = stats.poolPort ? stats.poolPort : cfg.miningPoolPort;
+  String portSuffix = ":" + String(activePort);
+  String poolEndpoint = activeHost + portSuffix;
   uint8_t poolFont = poolEndpoint.length() <= 24 ? 2 : 1;
   if (poolEndpoint.length() > 33) {
     size_t prefixLength = 33 > portSuffix.length() + 3
                               ? 33 - portSuffix.length() - 3
                               : 1;
-    poolEndpoint = cfg.miningPoolHost.substring(0, prefixLength) + "..." +
+    poolEndpoint = activeHost.substring(0, prefixLength) + "..." +
                    portSuffix;
   }
   display.setTextDatum(lgfx::top_left);
@@ -433,13 +453,30 @@ void HeliosDisplay::checkBalanceIncreases() {
     blockPopupCoin_ = coin;
     blockPopupAmount_ = snapshot.increaseAmount;
     blockPopupSequence_ = snapshot.increaseSequence;
+    testPopupActive_ = false;
     blockPopupActive_ = true;
     displayPolicy_.blockFound(millis());
     screenSleeping_ = false;
     display.setBrightness(appliedBrightness_);
     drawBlockPopup();
+    if (settings_->data().blockAudioEnabled) {
+      heliosAudioPlay(settings_->data().blockAudioVolume);
+    }
     return;
   }
+}
+
+bool HeliosDisplay::showTestAlert(uint8_t volume) {
+  if (blockPopupActive_ || heliosAudioPlaying() || !heliosAudioPlay(volume)) return false;
+  // Test alerts never acknowledge a balance increase or change block counters.
+  testPopupActive_ = true;
+  blockPopupActive_ = true;
+  blockPopupSequence_ = 0;
+  displayPolicy_.blockFound(millis());
+  screenSleeping_ = false;
+  display.setBrightness(appliedBrightness_);
+  drawBlockPopup();
+  return true;
 }
 
 void HeliosDisplay::drawBlockPopup() {
@@ -456,11 +493,11 @@ void HeliosDisplay::drawBlockPopup() {
                         HELIOS_GREEN);
   display.setTextDatum(lgfx::top_center);
   display.setTextColor(WHITE, PANEL);
-  display.drawString("BLOCK FOUND", 160, y + 14, 4);
+  display.drawString(testPopupActive_ ? "TEST ALERT" : "BLOCK FOUND", 160, y + 14, 4);
   String amount = String(blockPopupAmount_, 8);
   while (amount.endsWith("0")) amount.remove(amount.length() - 1);
   if (amount.endsWith(".")) amount.remove(amount.length() - 1);
-  String reward = "+" + amount + " " + profile.symbol;
+  String reward = testPopupActive_ ? "Block Found Audio" : "+" + amount + " " + profile.symbol;
   display.setTextColor(profile.color, PANEL);
   display.drawString(reward, 160, y + 52, reward.length() > 19 ? 1 : 2);
   display.setTextDatum(lgfx::top_left);
@@ -471,6 +508,7 @@ void HeliosDisplay::clearBlockPopup() {
     balances_->acknowledgeIncrease(blockPopupCoin_, blockPopupSequence_);
   }
   blockPopupActive_ = false;
+  testPopupActive_ = false;
   displayPolicy_.blockCleared();
   blockPopupSequence_ = 0;
   draw(true);
@@ -608,7 +646,10 @@ void HeliosDisplay::handleTouch() {
     touching_ = false;
     return;
   }
-  if (pressed) displayPolicy_.touch(now);
+  if (pressed) {
+    lastCycleAt_ = now;
+    displayPolicy_.touch(now);
+  }
   if (pressed && blockPopupActive_) {
     lastInteractionAt_ = now;
     clearBlockPopup();

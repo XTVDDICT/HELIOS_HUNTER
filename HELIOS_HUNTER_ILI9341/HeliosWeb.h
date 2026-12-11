@@ -8,11 +8,13 @@
 #include "HeliosSettings.h"
 
 using HeliosSettingsCallback = void (*)();
+using HeliosAudioTestCallback = bool (*)(uint8_t volume);
 
 class HeliosWeb {
  public:
   void begin(HeliosSettings* settings, HeliosBalances* balances,
-             HeliosSettingsCallback settingsCallback);
+             HeliosSettingsCallback settingsCallback,
+             HeliosAudioTestCallback audioTestCallback);
   void loop();
   bool takeWifiChange(String& ssid, String& password);
   void finishWifiChange(const char* message);
@@ -26,6 +28,7 @@ class HeliosWeb {
   void handleMiningSettings();
   void handleDevice();
   void handleWifi();
+  void handleAudio();
   void sendOk();
   void sendError(int status, const String& message);
 
@@ -39,4 +42,5 @@ class HeliosWeb {
   HeliosSettings* settings_ = nullptr;
   HeliosBalances* balances_ = nullptr;
   HeliosSettingsCallback settingsCallback_ = nullptr;
+  HeliosAudioTestCallback audioTestCallback_ = nullptr;
 };

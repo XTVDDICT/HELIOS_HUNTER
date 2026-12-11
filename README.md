@@ -12,22 +12,16 @@ For support, I can be reached in the `SOLO_HUNTER` channel of the HeliosPool Dis
 
 Two display versions are available:
 
-- `HELIOS_HUNTER_ILI9341_v1.0.12_merged.bin` for ILI9341 panels
-- `HELIOS_HUNTER_ST7789_v1.0.12_merged.bin` for ST7789 panels
+- `HELIOS_HUNTER_ILI9341_v1.0.13_merged.bin` for ILI9341 panels
+- `HELIOS_HUNTER_ST7789_v1.0.13_merged.bin` for ST7789 panels
 
 Use only the firmware version that matches the display controller in your CYD.
 
-## What's New in v1.0.12
+## New in v1.0.13
 
-- Added Wi-Fi network name/password controls to the Device page, with an explicit open-network option.
-- Try new Wi-Fi credentials before saving them. Failed connection attempts restore the previous network after 30 seconds.
-- Open HELIOS_HUNTER_SETUP after 10 failed saved-network attempts. Power cycling starts a new set of attempts.
-- Compacted Device settings into display/lighting and Wi-Fi cards, arranged side by side on desktop and stacked on phones.
-- Added optional night schedules with start/end times and named timezones. Scheduled sleep turns off the backlight and rear LEDs while mining continues.
-- Improved touch wake and block-alert handling. Optional 30-second alert auto-clear defaults to off.
-- Added session uptime, average/peak hashrate in kH/s, and rejected-share percentage to the web dashboard.
-
-GRLC and ZEC provide balance tracking. Mining uses SHA-256d, with hashrates displayed in kH/s.
+- Block Found Audio uses the new 2.48-second clip. Enable it under Device, set volume from 25% to 100%, or use Test alert to preview it on the CYD speaker.
+- Optional pool failover switches after three failed pool sessions and keeps a working backup connected.
+- Optional page cycling rotates through Home and enabled coin pages every 5–300 seconds. Cycling pauses during sleep, touch input, and alerts.
 
 ## Features
 
@@ -60,8 +54,8 @@ Download the matching firmware from the [latest GitHub release](https://github.c
 
 | Screen controller | Fresh-install file | Flash address |
 | --- | --- | --- |
-| ILI9341 | `HELIOS_HUNTER_ILI9341_v1.0.12_merged.bin` | `0x0` |
-| ST7789 | `HELIOS_HUNTER_ST7789_v1.0.12_merged.bin` | `0x0` |
+| ILI9341 | `HELIOS_HUNTER_ILI9341_v1.0.13_merged.bin` | `0x0` |
+| ST7789 | `HELIOS_HUNTER_ST7789_v1.0.13_merged.bin` | `0x0` |
 
 1. Connect the CYD using a USB data cable and select its COM/serial port in the flasher.
 2. Choose the matching `_merged.bin` and enter address **`0x0`**.
@@ -78,8 +72,8 @@ Use the update image on a device already running HELIOS_HUNTER with the **Huge A
 
 | Screen controller | Settings-preserving update file | Flash address |
 | --- | --- | --- |
-| ILI9341 | `HELIOS_HUNTER_ILI9341_v1.0.12_update.bin` | `0x10000` |
-| ST7789 | `HELIOS_HUNTER_ST7789_v1.0.12_update.bin` | `0x10000` |
+| ILI9341 | `HELIOS_HUNTER_ILI9341_v1.0.13_update.bin` | `0x10000` |
+| ST7789 | `HELIOS_HUNTER_ST7789_v1.0.13_update.bin` | `0x10000` |
 
 1. Connect the device, select its COM/serial port, and choose **only** the matching `_update.bin`.
 2. Set the flash address to **`0x10000`**, with four zeros after the 1.
