@@ -1,0 +1,10 @@
+# HELIOS_HUNTER - YYSLUPING Big Screen Edition
+# 32 MB flash (recovered JEDEC 0x68/0x4019 on this controller), 8 MB PSRAM.
+# One 4 MB application slot. Arduino IDE uses this file automatically when it
+# sits beside the .ino file, and checks the size against the selected scheme.
+# Name,   Type, SubType, Offset,   Size,     Flags
+nvs,      data, nvs,     0x9000,   0x5000,
+otadata,  data, ota,     0xe000,   0x2000,
+app0,     app,  ota_0,   0x10000,  0x400000,
+spiffs,   data, spiffs,  0x410000, 0x100000,
+coredump, data, coredump,0x510000, 0x10000,

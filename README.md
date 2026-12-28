@@ -2,7 +2,7 @@
 
 ![HeliosPool logo](assets/heliospool-main.png)
 
-HELIOS_HUNTER is multi-coin mining firmware for the ESP32 Cheap Yellow Display. It combines an independent SHA-256d Stratum miner with balance pages for Cheetahcoin, WojakCoin, Garlicoin, FixedCoin, DigiByte, eCash, Zcash, Bitcoin Cash, and Bitcoin.
+HELIOS_HUNTER is multi-coin mining firmware for ESP32 Cheap Yellow Displays and the YYSLUPING ESP32-S3 display. It combines an independent SHA-256d Stratum miner with balance pages for Cheetahcoin, WojakCoin, Garlicoin, FixedCoin, DigiByte, eCash, Zcash, Bitcoin Cash, and Bitcoin.
 
 ## Independent Project
 
@@ -10,7 +10,13 @@ HELIOS_HUNTER was not created by HeliosPool and is not an official HeliosPool pr
 
 For support, I can be reached in the `SOLO_HUNTER` channel of the HeliosPool Discord server.
 
-Two display versions are available:
+## YYSLUPING 3.5-inch big screen (ESP32-S3)
+
+[Separate source and installation instructions](YYSLUPING%20Big%20screen/README.md). Do not flash the CYD binaries below on this board.
+
+## Cheap Yellow Display (classic ESP32)
+
+Two CYD versions are available:
 
 - `HELIOS_HUNTER_ILI9341_v1.0.13_merged.bin` for ILI9341 panels
 - `HELIOS_HUNTER_ST7789_v1.0.13_merged.bin` for ST7789 panels
@@ -48,7 +54,7 @@ HELIOS_HUNTER is designed for the:
 - ILI9341 or ST7789 320x240 display
 - XPT2046 touch controller
 
-## New Installation
+## CYD New Installation
 
 Download the matching firmware from the [latest GitHub release](https://github.com/XTVDDICT/HELIOS_HUNTER/releases/latest). Use an ESP32 flasher that lets you select a file and flash address.
 
@@ -66,7 +72,7 @@ Download the matching firmware from the [latest GitHub release](https://github.c
 
 Use this fresh-install method for a new device, recovery, switching from other firmware, or an unknown partition layout. The merged image includes the bootloader, partition table, and application. A fresh install resets saved settings. Arduino IDE is unnecessary for installing these release files.
 
-## Update Without Losing Settings
+## CYD Update Without Losing Settings
 
 Use the update image on a device already running HELIOS_HUNTER with the **Huge APP (3MB No OTA/1MB SPIFFS)** partition layout.
 
